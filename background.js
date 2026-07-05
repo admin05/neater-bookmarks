@@ -1,25 +1,16 @@
 var reportError = function(msg, url, line){
-	var txt = '_s=3f41da182f664057b74bd124b53958a0&_r=img'
-		+ '&Msg=' + encodeURIComponent(msg)
-		+ '&URL=' + encodeURIComponent(url)
-		+ '&Line=' + line
-		+ '&Platform=' + encodeURIComponent(navigator.platform)
-		+ '&UserAgent=' + encodeURIComponent(navigator.userAgent);
-	var i = document.createElement('img');
-	i.setAttribute('src', (('https:' == document.location.protocol) ? 'https://errorstack.appspot.com' : 'http://www.errorstack.com') + '/submit?' + txt);
-	document.body.appendChild(i);
-	i.onload = function(){
-		document.body.removeChild(i);
-	};
+	console.error('Neater Bookmarks error:', msg, url, line);
 };
 
-window.onerror = reportError;
+self.onerror = function(msg, url, line){
+	reportError(msg, url, line);
+};
 
 chrome.runtime.onMessage.addListener(function(request){
 	if (request.error) reportError.apply(null, request.error);
 });
 
-var browserAction = chrome.browserAction || chrome.action;
+var browserAction = chrome.action;
 
 var getSelectedTab = function(callback){
 	chrome.tabs.query({active: true, currentWindow: true}, function(tabs){
@@ -143,11 +134,16 @@ if (chrome.omnibox){
 	});
 }
 
-if (localStorage.customIcon){
-	var canvas = document.createElement('canvas');
-	var ctx = canvas.getContext('2d');
-	var customIcon = JSON.parse(localStorage.customIcon);
-	var imageData = ctx.getImageData(0, 0, 19, 19);
-	for (var key in customIcon) imageData.data[key] = customIcon[key];
-	if (browserAction) browserAction.setIcon({imageData: imageData});
-}
+var restoreCustomIcon = function(){
+	if (!browserAction || !chrome.storage || !chrome.storage.local) return;
+	chrome.storage.local.get('customIconImageData', function(items){
+		var customIcon = items.customIconImageData;
+		if (!customIcon || !customIcon.data) return;
+		var imageData = new ImageData(new Uint8ClampedArray(customIcon.data), customIcon.width || 19, customIcon.height || 19);
+		browserAction.setIcon({imageData: imageData});
+	});
+};
+
+chrome.runtime.onStartup.addListener(restoreCustomIcon);
+chrome.runtime.onInstalled.addListener(restoreCustomIcon);
+restoreCustomIcon();

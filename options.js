@@ -42,7 +42,29 @@ function init() {
 };
 
 var _m = chrome.i18n.getMessage;
-var browserAction = chrome.browserAction || chrome.action;
+var browserAction = chrome.action || chrome.browserAction;
+
+var setCustomIcon = function(imageData){
+	if (browserAction) browserAction.setIcon({imageData: imageData});
+	localStorage.customIcon = JSON.stringify(imageData.data);
+	if (chrome.storage && chrome.storage.local){
+		chrome.storage.local.set({
+			customIconImageData: {
+				width: imageData.width,
+				height: imageData.height,
+				data: Array.prototype.slice.call(imageData.data)
+			}
+		});
+	}
+};
+
+var clearCustomIcon = function(){
+	localStorage.removeItem('customIcon');
+	if (chrome.storage && chrome.storage.local){
+		chrome.storage.local.remove('customIconImageData');
+	}
+	if (browserAction) browserAction.setIcon({path: 'icon.png'});
+};
 
 var __m = function(){
 	document.write(_m.apply(this, arguments));
@@ -113,8 +135,7 @@ document.addEventListener('DOMContentLoaded', function(){
 		ctx.clearRect(0, 0, 19, 19);
 		ctx.drawImage(customIconPreview, 0, 0, 19, 19);
 		var imageData = ctx.getImageData(0, 0, 19, 19);
-		if (browserAction) browserAction.setIcon({imageData: imageData});
-		localStorage.customIcon = JSON.stringify(imageData.data);
+		setCustomIcon(imageData);
 	};
 	if (localStorage.customIcon){
 		var customIcon = JSON.parse(localStorage.customIcon);
@@ -144,8 +165,7 @@ document.addEventListener('DOMContentLoaded', function(){
 	
 	$('reset-button').addEventListener('click', function(){
 		localStorage.clear();
-		delete localStorage.customIcon;
-		if (browserAction) browserAction.setIcon({path: 'icon.png'});
+		clearCustomIcon();
 		customIconPreview.src = 'icon.png';
 		dontLoad = true;
 		location.reload();

@@ -1,5 +1,40 @@
 # Neater Bookmarks
 
+Forked from [Neater Bookmarks](https://github.com/evanshultz/neater-bookmarks). The original project, [Neat Bookmarks](https://github.com/cheeaun/neat-bookmarks), was created by [Lim Chee Aun](https://github.com/cheeaun), and later maintained by [evanshultz](https://github.com/evanshultz).
+
+Thanks to all of the original contributors for their excellent work.
+
+## Why This Fork Exists
+
+The original extension no longer works reliably on **Chrome 148+**, and Chrome 150 may fail to load it even when launched with Manifest V2 compatibility switches, because:
+
+- Chrome continues to remove and restrict Manifest V2 extension support
+- Legacy extension APIs such as `chrome.extension.onRequest/sendRequest`, `chrome.tabs.getSelected`, and `chrome.app.getDetails` have been removed
+- The internal `chrome://favicon/` resource is no longer available to extensions
+- Deprecated HTML elements such as `<command>` are no longer supported
+
+This fork has been migrated to Manifest V3 while preserving the original bookmark popup, search, context menus, options page, and omnibox search behavior, so it can continue to run on Chrome 150+.
+
+## Installation
+
+1. Open Chrome and go to `chrome://extensions/`.
+2. Enable "Developer mode" in the top-right corner.
+3. Click "Load unpacked" and select this project directory.
+
+You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup flags.
+
+## Changes
+
+- Replaced removed extension APIs with `runtime.onMessage`, `runtime.sendMessage`, and `tabs.query`
+- Migrated to Manifest V3 with `action`, a service worker background script, and `chrome.storage.local`
+- Replaced `chrome://favicon/` with Google's public favicon service
+- Replaced deprecated `<command>` elements with `<button>` elements
+- Updated obsolete APIs such as `scrollByLines` and `mousewheel` to standard equivalents
+- Removed unnecessary `<all_urls>` and `chrome://favicon/` permissions
+- Fixed implicit global variables and related compatibility issues
+
+## 中文说明
+
 基于 [Neater Bookmarks](https://github.com/evanshultz/neater-bookmarks) 修改，原作者 [Lim Chee Aun](https://github.com/cheeaun) 创建了原始项目 [Neat Bookmarks](https://github.com/cheeaun/neat-bookmarks)，[evanshultz](https://github.com/evanshultz) 维护了后续版本。
 
 感谢以上所有贡献者的出色工作。

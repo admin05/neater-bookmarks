@@ -285,10 +285,12 @@ function init() {
 	var searchMode = false;
 	var searchInput = $('search-input');
 	var prevValue = '';
-	
+	// Search is popup-local. Restoring it on the next open duplicates the
+	// bookmark-tree load and can make the popup noticeably slower.
+	localStorage.removeItem('searchQuery');
+
 	var search = function(){
 		var value = searchInput.value.trim();
-		localStorage.searchQuery = value;
 		if (value == ''){
 			prevValue = '';
 			searchMode = false;
@@ -397,14 +399,6 @@ function init() {
 	searchInput.addEventListener('blur', function(){
 		body.removeClass('searchFocus');
 	});
-	
-	// Saved search query
-	if (rememberState && localStorage.searchQuery){
-		searchInput.value = localStorage.searchQuery;
-		search();
-		searchInput.select();
-		searchInput.scrollLeft = 0;
-	}
 	
 	// Popup auto-height
 	var resetHeight = function(){

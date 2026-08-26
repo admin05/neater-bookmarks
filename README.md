@@ -29,6 +29,7 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 - Migrated to Manifest V3 with `action`, a service worker background script, and `chrome.storage.local`
 - Uses Chrome's extension-only `_favicon` cache instead of making an external request for every bookmark icon
 - Loads only the root and expanded bookmark folders when the popup opens
+- Paints the popup before restoring expanded folders, then renders large folders in 100-item batches
 - Batches search-result parent lookups and ignores stale search responses
 - Replaced deprecated `<command>` elements with `<button>` elements
 - Updated obsolete APIs such as `scrollByLines` and `mousewheel` to standard equivalents
@@ -66,6 +67,7 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 - 迁移到 Manifest V3：`action`、service worker 后台脚本、`chrome.storage.local`
 - 使用 Chrome 扩展专用的 `_favicon` 本地缓存，不再为每个书签图标请求外部服务
 - 弹窗打开时只加载根目录和已展开的书签文件夹
+- 先显示弹窗再恢复展开目录，大目录按每批 100 项渐进渲染
 - 批量查询搜索结果的父目录，并忽略已过期的搜索响应
 - 废弃的 `<command>` 元素替换为 `<button>`
 - `scrollByLines`、`mousewheel` 等过时 API 升级为标准写法

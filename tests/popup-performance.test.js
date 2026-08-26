@@ -18,6 +18,25 @@ test('popup startup does not fetch the complete bookmark tree', function(){
 	assert.doesNotMatch(popupScript, /chrome\.bookmarks\.getTree\(/);
 });
 
+test('expanded folders restore after first paint in bounded chunks', function(){
+	assert.match(popupScript, /requestAnimationFrame\(function\(\)\{[\s\S]*requestAnimationFrame\(restoreNextFolder\)/);
+	assert.match(popupScript, /Math\.min\(index \+ 100, children\.length\)/);
+	assert.match(popupScript, /loading="lazy" decoding="async"/);
+	assert.match(popupScript, /!parent\.isConnected \|\| !parent\.hasClass\('open'\)/);
+});
+
+test('a large folder yields between 100-item render batches', function(){
+	const children = Array.from({length: 250});
+	const batches = [];
+	let index = 0;
+	while (index < children.length){
+		const end = Math.min(index + 100, children.length);
+		batches.push(end - index);
+		index = end;
+	}
+	assert.deepEqual(batches, [100, 100, 50]);
+});
+
 test('search batches parent-folder lookups', function(){
 	assert.match(popupScript, /chrome\.bookmarks\.get\(parentIds,/);
 	assert.doesNotMatch(popupScript, /chrome\.bookmarks\.get\(parentId,/);

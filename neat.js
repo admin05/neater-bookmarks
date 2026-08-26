@@ -134,10 +134,10 @@ init();
 		tooltipURL = tooltipURL.htmlspecialchars();
 		var name = title.htmlspecialchars() || (httpsPattern.test(url) ? url.replace(httpsPattern, '') : _m('noTitle'));
 		return '<a href="' + u + '"' + ' title="' + tooltipURL + '" tabindex="0" ' + extras + '>'
-			+ '<img src="' + favicon + '" width="16" height="16" alt=""' + faviconFallback + '><i>' + name + '</i>' + '</a>';
+			+ '<img src="' + favicon + '" width="16" height="16" alt="" loading="lazy" decoding="async"' + faviconFallback + '><i>' + name + '</i>' + '</a>';
 	};
-	
-	var generateHTML = function(data, level){
+
+	var generateHTML = function(data, level, restoreQueue){
 		if (!level) level = 0;
 		var paddingStart = 14 * level;
 		var group = (level == 0) ? 'tree' : 'group';
@@ -164,19 +164,9 @@ init();
 					+ '<img src="folder.png" width="16" height="16" alt=""><i>' + (title || _m('noTitle')) + '</i>' + '</span>';
 				if (isOpen){
 					if (children){
-						html += generateHTML(children, level + 1);
-					} else {
-						(function(_id){
-							chrome.bookmarks.getChildren(_id, function(children){
-								var html = generateHTML(children, level + 1);
-								var div = document.createElement('div');
-								div.innerHTML = html;
-								var ul = div.querySelector('ul');
-								var parent = $('neat-tree-item-' + _id);
-								if (parent) ul.inject(parent);
-								div.destroy();
-							});
-						})(id);
+						html += generateHTML(children, level + 1, restoreQueue);
+					} else if (restoreQueue){
+						restoreQueue.push({id: id, level: level + 1});
 					}
 				}
 			} else {
@@ -188,11 +178,86 @@ init();
 		html += '</ul>';
 		return html;
 	};
-	
+
+	var restoredFolderQueue = [];
+	var restoringFolders = false;
+	var renderFolderChildren = function(parent, id, level, done){
+		if (!parent || parent.dataset.loading || parent.querySelector('ul')){
+			if (done) done();
+			return;
+		}
+		parent.dataset.loading = '1';
+		chrome.bookmarks.getChildren(id, function(children){
+			if (!parent || !parent.isConnected){
+				if (done) done();
+				return;
+			}
+			var ul = document.createElement('ul');
+			ul.setAttribute('role', 'group');
+			ul.dataset.level = level;
+			ul.inject(parent);
+			var index = 0;
+			var renderChunk = function(){
+				if (!parent.isConnected || !parent.hasClass('open')){
+					ul.destroy();
+					delete parent.dataset.loading;
+					children = null;
+					if (done) done();
+					return;
+				}
+				var end = Math.min(index + 100, children.length);
+				if (end > index){
+					var div = document.createElement('div');
+					div.innerHTML = generateHTML(children.slice(index, end), level, restoredFolderQueue);
+					var batch = div.querySelector('ul');
+					while (batch.firstChild) ul.appendChild(batch.firstChild);
+					div.destroy();
+				}
+				index = end;
+				if (index < children.length){
+					requestAnimationFrame(renderChunk);
+				} else {
+					delete parent.dataset.loading;
+					children = null;
+					if (typeof resetHeight == 'function') resetHeight();
+					if (done) done();
+				}
+			};
+			renderChunk();
+		});
+	};
+
+	var restoreNextFolder = function(){
+		var task = restoredFolderQueue.shift();
+		if (!task){
+			restoringFolders = false;
+			return;
+		}
+		var parent = $('neat-tree-item-' + task.id);
+		if (!parent || !parent.hasClass('open') || parent.querySelector('ul')){
+			setTimeout(restoreNextFolder, 0);
+			return;
+		}
+		renderFolderChildren(parent, task.id, task.level, function(){
+			setTimeout(restoreNextFolder, 0);
+		});
+	};
+
+	var restoreFoldersAfterPaint = function(tasks){
+		if (tasks && tasks.length) restoredFolderQueue.push.apply(restoredFolderQueue, tasks);
+		if (restoringFolders || !restoredFolderQueue.length) return;
+		restoringFolders = true;
+		requestAnimationFrame(function(){
+			requestAnimationFrame(restoreNextFolder);
+		});
+	};
+
 	var $tree = $('tree');
 	chrome.bookmarks.getChildren('0', function(rootChildren){
-		var html = generateHTML(rootChildren);
+		var startupRestoreQueue = [];
+		var html = generateHTML(rootChildren, 0, startupRestoreQueue);
 		$tree.innerHTML = html;
+		restoreFoldersAfterPaint(startupRestoreQueue);
 		
 		// recall scroll position (from top of popup) when tree opened
 		if (rememberState) $tree.scrollTop = localStorage.scrollTop || 0;
@@ -252,15 +317,10 @@ init();
 		var expanded = parent.hasClass('open');
 		parent.setAttribute('aria-expanded', expanded);
 		var children = parent.querySelector('ul');
-		if (!children){
+		if (expanded && !children){
 			var id = parent.id.replace('neat-tree-item-', '');
-			chrome.bookmarks.getChildren(id, function(children){
-				var html = generateHTML(children, parseInt(parent.parentNode.dataset.level) + 1);
-				var div = document.createElement('div');
-				div.innerHTML = html;
-				var ul = div.querySelector('ul');
-				ul.inject(parent);
-				div.destroy();
+			renderFolderChildren(parent, id, parseInt(parent.parentNode.dataset.level) + 1, function(){
+				restoreFoldersAfterPaint();
 			});
 		}
 		if (closeUnusedFolders && expanded){

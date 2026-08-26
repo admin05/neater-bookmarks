@@ -1,9 +1,11 @@
-window.addEventListener('load', init, false);
-
 function init() {
 	if (localStorage.popupHeight) document.body.style.height = localStorage.popupHeight + 'px';
 	if (localStorage.popupWidth) document.body.style.width = localStorage.popupWidth + 'px';
 };
+
+// The popup markup is already available because this script is loaded last.
+// Apply the saved size without waiting for bookmark icons to finish loading.
+init();
 
 (function(window){
 	var document = window.document;
@@ -77,6 +79,10 @@ function init() {
 	
 	// Init some variables
 	var opens = localStorage.opens ? JSON.parse(localStorage.opens) : [];
+	var openFolders = Object.create(null);
+	for (var openIndex = 0; openIndex < opens.length; openIndex++){
+		openFolders[opens[openIndex]] = true;
+	}
 	var rememberState = !localStorage.dontRememberState;
 	var a = document.createElement('a');
 	var httpsPattern = /^https?:\/\//i;
@@ -97,22 +103,18 @@ function init() {
 	}, true);
 	
 	// Adaptive bookmark tooltips
-	var adaptBookmarkTooltips = function(){
-		var bookmarks = document.querySelectorAll('li.child a');
-		for (var i = 0, l = bookmarks.length; i < l; i++){
-			var bookmark = bookmarks[i];
-			if (bookmark.hasClass('titled')){
-				if (bookmark.scrollWidth <= bookmark.offsetWidth){
-					bookmark.title = bookmark.href;
-					bookmark.removeClass('titled');
-				}
-			} else if (bookmark.scrollWidth > bookmark.offsetWidth){
-				var text = bookmark.querySelector('i').textContent;
-				var title = bookmark.title;
-				if (text != title){
-					bookmark.title = text + '\n' + title;
-					bookmark.addClass('titled');
-				}
+	var adaptBookmarkTooltip = function(bookmark){
+		if (bookmark.hasClass('titled')){
+			if (bookmark.scrollWidth <= bookmark.offsetWidth){
+				bookmark.title = bookmark.href;
+				bookmark.removeClass('titled');
+			}
+		} else if (bookmark.scrollWidth > bookmark.offsetWidth){
+			var text = bookmark.querySelector('i').textContent;
+			var title = bookmark.title;
+			if (text != title){
+				bookmark.title = text + '\n' + title;
+				bookmark.addClass('titled');
 			}
 		}
 	};
@@ -121,7 +123,7 @@ function init() {
 		if (!extras) extras = '';
 		var u = url.htmlspecialchars();
 		var domain = url.match(/^https?:\/\/([^\/]+)/i);
-		var favicon = domain ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain[1]) + '&sz=16' : 'icon16.png';
+		var favicon = domain ? chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(url) + '&size=16') : 'icon16.png';
 		var faviconFallback = domain ? ' data-favicon-fallback="1"' : '';
 		var tooltipURL = url;
 		if (/^javascript:/i.test(url)){
@@ -154,7 +156,7 @@ function init() {
 				var isOpen = false;
 				var open = '';
 				if (rememberState){
-					isOpen = opens.contains(id);
+					isOpen = !!openFolders[id];
 					if (isOpen) open = ' open';
 				}
 				html += '<li class="parent' + open + '"' + idHTML + ' role="treeitem" aria-expanded="' + isOpen + '" data-parentid="' + parentID + '">'
@@ -170,7 +172,8 @@ function init() {
 								var div = document.createElement('div');
 								div.innerHTML = html;
 								var ul = div.querySelector('ul');
-								ul.inject($('neat-tree-item-' + _id));
+								var parent = $('neat-tree-item-' + _id);
+								if (parent) ul.inject(parent);
 								div.destroy();
 							});
 						})(id);
@@ -187,8 +190,8 @@ function init() {
 	};
 	
 	var $tree = $('tree');
-	chrome.bookmarks.getTree(function(tree){
-		var html = generateHTML(tree[0].children);
+	chrome.bookmarks.getChildren('0', function(rootChildren){
+		var html = generateHTML(rootChildren);
 		$tree.innerHTML = html;
 		
 		// recall scroll position (from top of popup) when tree opened
@@ -211,10 +214,15 @@ function init() {
 			}
 		}
 		
-		setTimeout(adaptBookmarkTooltips, 100);
-		
-		tree = null;
+		rootChildren = null;
 	});
+
+	var adaptHoveredBookmarkTooltip = function(e){
+		var bookmark = e.target;
+		while (bookmark && bookmark != this && bookmark.tagName != 'A') bookmark = bookmark.parentNode;
+		if (bookmark && bookmark.tagName == 'A') adaptBookmarkTooltip(bookmark);
+	};
+	$tree.addEventListener('mouseover', adaptHoveredBookmarkTooltip);
 	
 	// Events for the tree
 	$tree.addEventListener('scroll', function(){
@@ -253,7 +261,6 @@ function init() {
 				var ul = div.querySelector('ul');
 				ul.inject(parent);
 				div.destroy();
-				setTimeout(adaptBookmarkTooltips, 100);
 			});
 		}
 		if (closeUnusedFolders && expanded){
@@ -285,13 +292,17 @@ function init() {
 	var searchMode = false;
 	var searchInput = $('search-input');
 	var prevValue = '';
+	var searchRequest = 0;
+	var searchTimer = null;
 	// Search is popup-local. Restoring it on the next open duplicates the
 	// bookmark-tree load and can make the popup noticeably slower.
 	localStorage.removeItem('searchQuery');
 
 	var search = function(){
 		var value = searchInput.value.trim();
+		clearTimeout(searchTimer);
 		if (value == ''){
+			searchRequest++;
 			prevValue = '';
 			searchMode = false;
 			$tree.style.display = 'block';
@@ -301,9 +312,13 @@ function init() {
 		if (value == prevValue) return;
 		prevValue = value;
 		searchMode = true;
+		var request = ++searchRequest;
+		searchTimer = setTimeout(function(){
 		chrome.bookmarks.search(value, function(results){
+			if (request != searchRequest || searchInput.value.trim() != value) return;
+			results = results.filter(function(result){ return !!result.url; });
 			var v = value.toLowerCase();
-			var vPattern = new RegExp('^' + value.escapeRegExp().replace(/\s+/g, '.*'), 'ig');
+			var vPattern = new RegExp('^' + value.escapeRegExp().replace(/\s+/g, '.*'), 'i');
 			if (results.length > 1){
 				results.sort(function(a, b){
 					var aTitle = a.title;
@@ -324,11 +339,17 @@ function init() {
 				results = results.slice(0, 100); // 100 is enough
 			}
 			var html = '<ul role="list">';
+			var parentIds = [];
+			var seenParentIds = Object.create(null);
 			for (var i = 0, l = results.length; i < l; i++){
 				var result = results[i];
 				var id = result.id;
 				html += '<li data-parentid="' + result.parentId + '" id="results-item-' + id + '" role="listitem">'
 					+ generateBookmarkHTML(result.title, result.url);
+				if (!seenParentIds[result.parentId]){
+					seenParentIds[result.parentId] = true;
+					parentIds.push(result.parentId);
+				}
 			}
 			html += '</ul>';
 			$tree.style.display = 'none';
@@ -336,21 +357,30 @@ function init() {
 			$results.style.display = 'block';
 			
 			var lis = $results.querySelectorAll('li');
-			Array.forEach(function(li){
-				var parentId = li.dataset.parentid;
-				chrome.bookmarks.get(parentId, function(node){
-					if (!node || !node.length) return;
-					var a = li.querySelector('a');
-					a.title = _m('parentFolder', node[0].title) + '\n' + a.title;
+			if (parentIds.length){
+				chrome.bookmarks.get(parentIds, function(parentNodes){
+					if (request != searchRequest) return;
+					var parentTitles = Object.create(null);
+					for (var nodeIndex = 0; nodeIndex < parentNodes.length; nodeIndex++){
+						parentTitles[parentNodes[nodeIndex].id] = parentNodes[nodeIndex].title;
+					}
+					for (var liIndex = 0; liIndex < lis.length; liIndex++){
+						var li = lis[liIndex];
+						var parentTitle = parentTitles[li.dataset.parentid];
+						if (typeof parentTitle == 'undefined') continue;
+						var bookmark = li.querySelector('a');
+						bookmark.title = _m('parentFolder', parentTitle) + '\n' + bookmark.title;
+					}
 				});
-			}, lis);
+			}
 			
 			results = null;
 			vPattern = null;
-			lis = null;
 		});
+		}, 80);
 	};
 	searchInput.addEventListener('input', search);
+	$results.addEventListener('mouseover', adaptHoveredBookmarkTooltip);
 	
 	searchInput.addEventListener('keydown', function(e){
 		var key = e.keyCode;
@@ -1444,7 +1474,6 @@ function init() {
 		if (!resizerDown) return;
 		e.preventDefault();
 		resizerDown = false;
-		adaptBookmarkTooltips();
 	});
 	
 	// Closing dialogs on escape

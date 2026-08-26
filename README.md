@@ -10,7 +10,7 @@ The original extension no longer works reliably on **Chrome 148+**, and Chrome 1
 
 - Chrome continues to remove and restrict Manifest V2 extension support
 - Legacy extension APIs such as `chrome.extension.onRequest/sendRequest`, `chrome.tabs.getSelected`, and `chrome.app.getDetails` have been removed
-- The internal `chrome://favicon/` resource is no longer available to extensions
+- The old `chrome://favicon/` resource is no longer available directly to extensions
 - Deprecated HTML elements such as `<command>` are no longer supported
 
 This fork has been migrated to Manifest V3 while preserving the original bookmark popup, search, context menus, options page, and omnibox search behavior, so it can continue to run on Chrome 150+.
@@ -27,10 +27,12 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 
 - Replaced removed extension APIs with `runtime.onMessage`, `runtime.sendMessage`, and `tabs.query`
 - Migrated to Manifest V3 with `action`, a service worker background script, and `chrome.storage.local`
-- Replaced `chrome://favicon/` with Google's public favicon service
+- Uses Chrome's extension-only `_favicon` cache instead of making an external request for every bookmark icon
+- Loads only the root and expanded bookmark folders when the popup opens
+- Batches search-result parent lookups and ignores stale search responses
 - Replaced deprecated `<command>` elements with `<button>` elements
 - Updated obsolete APIs such as `scrollByLines` and `mousewheel` to standard equivalents
-- Removed unnecessary `<all_urls>` and `chrome://favicon/` permissions
+- Keeps permissions narrow and avoids broad `<all_urls>` host access
 - Fixed implicit global variables and related compatibility issues
 
 ## 中文说明
@@ -45,7 +47,7 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 
 - Chrome 持续移除和限制 Manifest V2 扩展支持
 - `chrome.extension.onRequest/sendRequest`、`chrome.tabs.getSelected`、`chrome.app.getDetails` 等旧版扩展 API 已被移除
-- `chrome://favicon/` 内部资源已禁用
+- 旧版 `chrome://favicon/` 资源已不能由扩展直接访问
 - 废弃的 `<command>` 等 HTML 元素不再受支持
 
 本分支已迁移到 Manifest V3，并保留原有书签弹窗、搜索、右键菜单、选项页和 omnibox 搜索能力，使扩展能在 Chrome 150+ 中继续运行。
@@ -62,10 +64,12 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 
 - 替换已移除的扩展 API：`runtime.onMessage` / `runtime.sendMessage` / `tabs.query`
 - 迁移到 Manifest V3：`action`、service worker 后台脚本、`chrome.storage.local`
-- 图标改用 Google 公共 favicon 服务替代 `chrome://favicon/`
+- 使用 Chrome 扩展专用的 `_favicon` 本地缓存，不再为每个书签图标请求外部服务
+- 弹窗打开时只加载根目录和已展开的书签文件夹
+- 批量查询搜索结果的父目录，并忽略已过期的搜索响应
 - 废弃的 `<command>` 元素替换为 `<button>`
 - `scrollByLines`、`mousewheel` 等过时 API 升级为标准写法
-- 移除不必要的 `<all_urls>` 和 `chrome://favicon/` 权限
+- 权限保持最小化，不申请宽泛的 `<all_urls>` 主机访问权限
 - 修复隐式全局变量等代码问题
 
 ## License

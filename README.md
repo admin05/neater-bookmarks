@@ -31,6 +31,7 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 - Loads only the root and expanded bookmark folders when the popup opens
 - Paints the popup before restoring expanded folders, then renders large folders in 100-item batches
 - Restores the saved scroll position after progressive folder loading completes
+- Restores the last search after the popup's first paint without loading expanded folders in parallel
 - Batches search-result parent lookups and ignores stale search responses
 - Replaced deprecated `<command>` elements with `<button>` elements
 - Updated obsolete APIs such as `scrollByLines` and `mousewheel` to standard equivalents
@@ -70,6 +71,7 @@ You no longer need a Manifest V2-specific Chrome launcher or extra MV2 startup f
 - 弹窗打开时只加载根目录和已展开的书签文件夹
 - 先显示弹窗再恢复展开目录，大目录按每批 100 项渐进渲染
 - 渐进加载完成后再恢复上次的滚动位置和所打开文件夹
+- 弹窗首屏显示后恢复上次搜索，并避免同时加载展开目录
 - 批量查询搜索结果的父目录，并忽略已过期的搜索响应
 - 废弃的 `<command>` 元素替换为 `<button>`
 - `scrollByLines`、`mousewheel` 等过时 API 升级为标准写法

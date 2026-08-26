@@ -50,6 +50,14 @@ test('enabling remembered state removes the opt-out setting', function(){
 	assert.match(optionsScript, /rememberPrevState\.checked[\s\S]*removeItem\('dontRememberState'\)/);
 });
 
+test('remembered search restores after first paint without parallel folder loading', function(){
+	assert.match(popupScript, /savedSearchQuery = rememberState \? \(localStorage\.searchQuery \|\| ''\) : ''/);
+	assert.match(popupScript, /if \(deferFolderRestoreForSearch\) return/);
+	assert.match(popupScript, /requestAnimationFrame\(function\(\)\{[\s\S]*searchInput\.value = savedSearchQuery[\s\S]*search\(\)/);
+	assert.match(popupScript, /localStorage\.searchQuery = value/);
+	assert.doesNotMatch(popupScript, /Search is popup-local/);
+});
+
 test('search batches parent-folder lookups', function(){
 	assert.match(popupScript, /chrome\.bookmarks\.get\(parentIds,/);
 	assert.doesNotMatch(popupScript, /chrome\.bookmarks\.get\(parentId,/);

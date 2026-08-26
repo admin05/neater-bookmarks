@@ -86,6 +86,8 @@ init();
 	var rememberState = !localStorage.dontRememberState;
 	var savedScrollTop = rememberState ? (parseInt(localStorage.scrollTop, 10) || 0) : 0;
 	var savedFocusID = rememberState ? localStorage.focusID : null;
+	var savedSearchQuery = rememberState ? (localStorage.searchQuery || '') : '';
+	var deferFolderRestoreForSearch = !!savedSearchQuery;
 	var stateRestorePending = rememberState;
 	var saveOpenFolders = function(){
 		var ids = [];
@@ -276,6 +278,7 @@ init();
 
 	var restoreFoldersAfterPaint = function(tasks){
 		if (tasks && tasks.length) restoredFolderQueue.push.apply(restoredFolderQueue, tasks);
+		if (deferFolderRestoreForSearch) return;
 		if (restoringFolders) return;
 		if (!restoredFolderQueue.length){
 			finishStateRestore();
@@ -293,7 +296,17 @@ init();
 		var html = generateHTML(rootChildren, 0, startupRestoreQueue);
 		$tree.innerHTML = html;
 		restoreFoldersAfterPaint(startupRestoreQueue);
-		
+		if (savedSearchQuery){
+			requestAnimationFrame(function(){
+				requestAnimationFrame(function(){
+					searchInput.value = savedSearchQuery;
+					search();
+					searchInput.select();
+					searchInput.scrollLeft = 0;
+				});
+			});
+		}
+
 		rootChildren = null;
 	});
 
@@ -371,19 +384,23 @@ init();
 	var prevValue = '';
 	var searchRequest = 0;
 	var searchTimer = null;
-	// Search is popup-local. Restoring it on the next open duplicates the
-	// bookmark-tree load and can make the popup noticeably slower.
-	localStorage.removeItem('searchQuery');
 
 	var search = function(){
 		var value = searchInput.value.trim();
 		clearTimeout(searchTimer);
+		if (rememberState && value){
+			localStorage.searchQuery = value;
+		} else {
+			localStorage.removeItem('searchQuery');
+		}
 		if (value == ''){
 			searchRequest++;
 			prevValue = '';
 			searchMode = false;
 			$tree.style.display = 'block';
 			$results.style.display = 'none';
+			deferFolderRestoreForSearch = false;
+			restoreFoldersAfterPaint();
 			return;
 		}
 		if (value == prevValue) return;

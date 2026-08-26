@@ -84,6 +84,16 @@ init();
 		openFolders[opens[openIndex]] = true;
 	}
 	var rememberState = !localStorage.dontRememberState;
+	var savedScrollTop = rememberState ? (parseInt(localStorage.scrollTop, 10) || 0) : 0;
+	var savedFocusID = rememberState ? localStorage.focusID : null;
+	var stateRestorePending = rememberState;
+	var saveOpenFolders = function(){
+		var ids = [];
+		for (var id in openFolders){
+			if (openFolders[id]) ids.push(id);
+		}
+		localStorage.opens = JSON.stringify(ids);
+	};
 	var a = document.createElement('a');
 	var httpsPattern = /^https?:\/\//i;
 	var getPaddingStart = function(el){
@@ -181,6 +191,26 @@ init();
 
 	var restoredFolderQueue = [];
 	var restoringFolders = false;
+	var finishStateRestore = function(){
+		if (!stateRestorePending) return;
+		requestAnimationFrame(function(){
+			$tree.scrollTop = savedScrollTop;
+			stateRestorePending = false;
+			if (typeof savedFocusID == 'undefined' || savedFocusID == null) return;
+			var focusEl = $('neat-tree-item-' + savedFocusID);
+			if (!focusEl) return;
+			var oriOverflow = $tree.style.overflow;
+			$tree.style.overflow = 'hidden';
+			focusEl.style.width = '100%';
+			focusEl.firstElementChild.addClass('focus');
+			setTimeout(function(){
+				$tree.style.overflow = oriOverflow;
+			}, 1);
+			setTimeout(function(){
+				localStorage.removeItem('focusID');
+			}, 4000);
+		});
+	};
 	var renderFolderChildren = function(parent, id, level, done){
 		if (!parent || parent.dataset.loading || parent.querySelector('ul')){
 			if (done) done();
@@ -231,6 +261,7 @@ init();
 		var task = restoredFolderQueue.shift();
 		if (!task){
 			restoringFolders = false;
+			finishStateRestore();
 			return;
 		}
 		var parent = $('neat-tree-item-' + task.id);
@@ -245,7 +276,11 @@ init();
 
 	var restoreFoldersAfterPaint = function(tasks){
 		if (tasks && tasks.length) restoredFolderQueue.push.apply(restoredFolderQueue, tasks);
-		if (restoringFolders || !restoredFolderQueue.length) return;
+		if (restoringFolders) return;
+		if (!restoredFolderQueue.length){
+			finishStateRestore();
+			return;
+		}
 		restoringFolders = true;
 		requestAnimationFrame(function(){
 			requestAnimationFrame(restoreNextFolder);
@@ -259,26 +294,6 @@ init();
 		$tree.innerHTML = html;
 		restoreFoldersAfterPaint(startupRestoreQueue);
 		
-		// recall scroll position (from top of popup) when tree opened
-		if (rememberState) $tree.scrollTop = localStorage.scrollTop || 0;
-		
-		var focusID = localStorage.focusID;
-		if (typeof focusID != 'undefined' && focusID != null){
-			var focusEl = $('neat-tree-item-' + focusID);
-			if (focusEl){
-				var oriOverflow = $tree.style.overflow;
-				$tree.style.overflow = 'hidden';
-				focusEl.style.width = '100%';
-				focusEl.firstElementChild.addClass('focus');
-				setTimeout(function(){
-					$tree.style.overflow = oriOverflow;
-				}, 1);
-				setTimeout(function(){
-					localStorage.removeItem('focusID');
-				}, 4000);
-			}
-		}
-		
 		rootChildren = null;
 	});
 
@@ -291,7 +306,7 @@ init();
 	
 	// Events for the tree
 	$tree.addEventListener('scroll', function(){
-		localStorage.scrollTop = $tree.scrollTop; // store scroll position at each scroll event
+		if (!stateRestorePending) localStorage.scrollTop = $tree.scrollTop;
 	});
 	$tree.addEventListener('focus', function(e){
 		var el = e.target;
@@ -316,9 +331,14 @@ init();
 		parent.toggleClass('open');
 		var expanded = parent.hasClass('open');
 		parent.setAttribute('aria-expanded', expanded);
+		var id = parent.id.replace('neat-tree-item-', '');
+		if (expanded){
+			openFolders[id] = true;
+		} else {
+			delete openFolders[id];
+		}
 		var children = parent.querySelector('ul');
 		if (expanded && !children){
-			var id = parent.id.replace('neat-tree-item-', '');
 			renderFolderChildren(parent, id, parseInt(parent.parentNode.dataset.level) + 1, function(){
 				restoreFoldersAfterPaint();
 			});
@@ -329,14 +349,11 @@ init();
 				var li = siblings[i];
 				if (li.hasClass('parent')){
 					li.removeClass('open').setAttribute('aria-expanded', false);
+					delete openFolders[li.id.replace('neat-tree-item-', '')];
 				}
 			}
 		}
-		var opens = $tree.querySelectorAll('li.open');
-		opens = Array.map(function(li){
-			return li.id.replace('neat-tree-item-', '');
-		}, opens);
-		localStorage.opens = JSON.stringify(opens);
+		saveOpenFolders();
 	});
 	// Force middle clicks to trigger the focus event
 	$tree.addEventListener('mouseup', function(e){

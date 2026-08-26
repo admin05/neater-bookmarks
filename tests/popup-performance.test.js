@@ -6,6 +6,7 @@ const test = require('node:test');
 const root = path.resolve(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 const popupScript = fs.readFileSync(path.join(root, 'neat.js'), 'utf8');
+const optionsScript = fs.readFileSync(path.join(root, 'options.js'), 'utf8');
 
 test('bookmark icons use the local Chrome favicon cache', function(){
 	assert.ok(manifest.permissions.includes('favicon'));
@@ -35,6 +36,18 @@ test('a large folder yields between 100-item render batches', function(){
 		index = end;
 	}
 	assert.deepEqual(batches, [100, 100, 50]);
+});
+
+test('remembered state is restored only after progressive loading', function(){
+	assert.match(popupScript, /if \(!task\)\{[\s\S]*finishStateRestore\(\)/);
+	assert.match(popupScript, /\$tree\.scrollTop = savedScrollTop/);
+	assert.match(popupScript, /if \(!stateRestorePending\) localStorage\.scrollTop/);
+	assert.match(popupScript, /saveOpenFolders\(\)/);
+	assert.doesNotMatch(popupScript, /querySelectorAll\('li\.open'\)/);
+});
+
+test('enabling remembered state removes the opt-out setting', function(){
+	assert.match(optionsScript, /rememberPrevState\.checked[\s\S]*removeItem\('dontRememberState'\)/);
 });
 
 test('search batches parent-folder lookups', function(){

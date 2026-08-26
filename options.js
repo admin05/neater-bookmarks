@@ -106,7 +106,11 @@ document.addEventListener('DOMContentLoaded', function(){
 	var rememberPrevState = $('remember-prev-state');
 	rememberPrevState.checked = !localStorage.dontRememberState;
 	rememberPrevState.addEventListener('change', function(){
-		localStorage.dontRememberState = rememberPrevState.checked ? '' : '1';
+		if (rememberPrevState.checked){
+			localStorage.removeItem('dontRememberState');
+		} else {
+			localStorage.dontRememberState = '1';
+		}
 	});
 	
 	var zoom = $('zoom-input');
